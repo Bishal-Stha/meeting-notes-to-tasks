@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Audio uploads & model weights
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.webm
+*.mp4
+*.bin
+models/
+weights/
+uploads/
+tmp_audio/
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.pnpm-store/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
