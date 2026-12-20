@@ -1,0 +1,17 @@
+Meeting Notes Extraction Evaluation (5 Scripted Sample Meetings)
+Mode: deterministic
+==============================================================================
+Meeting                  Gold Pred Match  Owner   Date    Dec
+------------------------------------------------------------------------------
+sprint-planning             3    3     3    3/3    3/3    2/2
+messy-product-sync          3    3     3    3/3    3/3    1/1
+club-event-planning         3    3     3    3/3    3/3    2/2
+no-action-items-check       0    0     0    n/a    n/a    n/a
+bug-triage                  3    3     3    3/3    3/3    2/2
+------------------------------------------------------------------------------
+Action-item precision : 100.0% (12/12)
+Action-item recall    : 100.0% (12/12)
+Owner accuracy        : 100.0%
+Date accuracy         : 100.0%
+Decision recall       : 100.0%
+Hallucinated tasks on no-action-items meeting: 0

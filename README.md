@@ -4,9 +4,7 @@ Local meeting audio or transcript processing that turns raw discussions into a c
 
 ## Progress
 
-- Schemas (`app/schemas.py`), relative-date resolver (`app/dates.py`), and 5 scripted sample meetings (`samples/eval_meetings.jsonl`).
-- `faster-whisper` transcription adapter (`app/transcribe.py`) with silence filtering, RTF timing, and guaranteed temp-file deletion.
-- Pluggable LLM extractor (Ollama / OpenAI-compatible) with 1 automatic schema-repair retry plus deterministic rule-based extractor (`app/extract.py`).
-- In-memory Markdown and CSV exporters (`app/export.py`) and FastAPI service (`app/main.py`): `GET /health`, `GET /samples`, `POST /process/transcript`, `POST /process/audio`, `POST /export/markdown`, `POST /export/csv`.
+- Backend complete: schemas, relative-date resolver, `faster-whisper` adapter, pluggable LLM / deterministic extractor with repair retry, Markdown/CSV exporters, and FastAPI service.
+- Added evaluation script (`eval/run_eval.py`), pytest suite (`tests/`), and GitHub Actions CI (`.github/workflows/ci.yml`).
 
-Next: evaluation script, full pytest suite, CI workflow, and React + Vite UI.
+Next: React + Vite frontend (`frontend/`) and final README polish with measured eval metrics.
