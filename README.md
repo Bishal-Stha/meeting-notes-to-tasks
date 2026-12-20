@@ -4,7 +4,8 @@ Local meeting audio or transcript processing that turns raw discussions into a c
 
 ## Progress
 
-- Backend complete: schemas, relative-date resolver, `faster-whisper` adapter, pluggable LLM / deterministic extractor with repair retry, Markdown/CSV exporters, and FastAPI service.
-- Added evaluation script (`eval/run_eval.py`), pytest suite (`tests/`), and GitHub Actions CI (`.github/workflows/ci.yml`).
+- Backend, evaluation harness, and pytest suite complete.
+- React + Vite frontend (`frontend/`) built with transcript/audio tabs, meeting date picker, built-in sample selector, warnings banner, editable action-item table, collapsible timestamped transcript, and Markdown/CSV exports.
+- CI workflow updated to run backend tests, eval, sole-`README.md` check, and frontend build.
 
-Next: React + Vite frontend (`frontend/`) and final README polish with measured eval metrics.
+Next: final README polish with measured eval metrics, setup instructions, and honest scope notes.
