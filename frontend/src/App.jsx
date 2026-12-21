@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "/api";
+const API_BASE = (
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE ||
+  "/api"
+).replace(/\/+$/, "");
 
 function formatTimestamp(seconds) {
   const total = Math.max(0, Math.round(seconds || 0));
