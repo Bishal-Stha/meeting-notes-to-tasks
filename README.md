@@ -85,6 +85,20 @@ Vite proxies `/api` requests to `http://127.0.0.1:8000`. Production build:
 cd frontend && pnpm run build
 ```
 
+## Deployment
+
+- **Live Frontend (Vercel):** https://meeting-notes-to-tasks-ui.vercel.app
+- **Frontend (`frontend/` on Vercel):**
+  - Root directory: `frontend`
+  - Build command: `pnpm run build` (output: `dist`)
+  - Environment variable: set `VITE_API_URL` to your deployed backend URL (e.g. `https://meeting-notes-to-tasks-api.onrender.com`). Without `VITE_API_URL`, it defaults to `/api` for local Vite dev proxy.
+  - `frontend/vercel.json` provides SPA rewrite fallback to `/index.html`.
+- **Backend (`render.yaml` on Render / `railway.toml` on Railway):**
+  - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+  - Health check path: `/health`
+  - Set `ALLOWED_ORIGINS` to your Vercel frontend origin (e.g. `https://meeting-notes-to-tasks-ui.vercel.app`).
+  - Optional LLM env vars: `EXTRACTION_PROVIDER` (`deterministic` default, `ollama`, or `openai`), `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OPENAI_API_KEY`, `OPENAI_MODEL`.
+
 ## Repo layout
 
 ```text
