@@ -1,4 +1,11 @@
 import { useEffect, useState } from "react";
+import {
+  DEMO_SAMPLES,
+  exportCsvBlob,
+  exportMarkdownBlob,
+  processTranscriptDemo,
+  shouldDefaultToDemoMode,
+} from "./demoBackend";
 
 const API_BASE = (
   import.meta.env.VITE_API_URL ||
@@ -26,13 +33,36 @@ function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
+function isNetworkError(err) {
+  if (!err) return false;
+  if (err.name === "TypeError") return true;
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    msg.includes("failed to fetch") ||
+    msg.includes("networkerror") ||
+    msg.includes("load failed")
+  );
+}
+
 export default function App() {
+  const [demoMode, setDemoMode] = useState(() => shouldDefaultToDemoMode());
   const [mode, setMode] = useState("transcript");
-  const [samples, setSamples] = useState([]);
-  const [title, setTitle] = useState("Sprint 14 Planning");
-  const [meetingDate, setMeetingDate] = useState("2026-12-14");
+  const [samples, setSamples] = useState(() =>
+    shouldDefaultToDemoMode() ? DEMO_SAMPLES : []
+  );
+  const [activeSampleId, setActiveSampleId] = useState(() =>
+    shouldDefaultToDemoMode() ? DEMO_SAMPLES[0].id : ""
+  );
+  const [title, setTitle] = useState(() =>
+    shouldDefaultToDemoMode() ? DEMO_SAMPLES[0].title : "Sprint 14 Planning"
+  );
+  const [meetingDate, setMeetingDate] = useState(() =>
+    shouldDefaultToDemoMode() ? DEMO_SAMPLES[0].meeting_date : "2026-12-14"
+  );
   const [provider, setProvider] = useState("auto");
-  const [transcriptInput, setTranscriptInput] = useState("");
+  const [transcriptInput, setTranscriptInput] = useState(() =>
+    shouldDefaultToDemoMode() ? DEMO_SAMPLES[0].transcript : ""
+  );
   const [audioFile, setAudioFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -40,23 +70,42 @@ export default function App() {
   const [showTranscript, setShowTranscript] = useState(false);
 
   useEffect(() => {
+    if (shouldDefaultToDemoMode()) {
+      return;
+    }
+    let cancelled = false;
     fetch(`${API_BASE}/samples`)
-      .then((res) => (res.ok ? res.json() : []))
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then((data) => {
-        setSamples(data);
-        if (data.length > 0) {
+        if (cancelled) return;
+        if (Array.isArray(data) && data.length > 0) {
+          setSamples(data);
+          setActiveSampleId(data[0].id);
           setTitle(data[0].title);
           setMeetingDate(data[0].meeting_date);
           setTranscriptInput(data[0].transcript);
         }
       })
       .catch(() => {
-        setSamples([]);
+        if (cancelled) return;
+        setDemoMode(true);
+        setSamples(DEMO_SAMPLES);
+        setActiveSampleId(DEMO_SAMPLES[0].id);
+        setTitle(DEMO_SAMPLES[0].title);
+        setMeetingDate(DEMO_SAMPLES[0].meeting_date);
+        setTranscriptInput(DEMO_SAMPLES[0].transcript);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function applySample(sample) {
     setMode("transcript");
+    setActiveSampleId(sample.id);
     setTitle(sample.title);
     setMeetingDate(sample.meeting_date);
     setTranscriptInput(sample.transcript);
@@ -68,22 +117,54 @@ export default function App() {
     setError("");
     setLoading(true);
     try {
-      let res;
       if (mode === "transcript") {
         if (!transcriptInput.trim()) {
           throw new Error("Paste a transcript or select a sample meeting first.");
         }
-        res = await fetch(`${API_BASE}/process/transcript`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        if (demoMode) {
+          const demoResult = processTranscriptDemo({
             title: title.trim() || "Meeting Notes",
             meeting_date: meetingDate,
             transcript: transcriptInput,
-            provider,
-          }),
-        });
+          });
+          setResult(demoResult);
+          return;
+        }
+        try {
+          const res = await fetch(`${API_BASE}/process/transcript`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: title.trim() || "Meeting Notes",
+              meeting_date: meetingDate,
+              transcript: transcriptInput,
+              provider,
+            }),
+          });
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(payload.detail || `Request failed (${res.status}).`);
+          }
+          setResult(payload);
+        } catch (fetchErr) {
+          if (isNetworkError(fetchErr)) {
+            setDemoMode(true);
+            const demoResult = processTranscriptDemo({
+              title: title.trim() || "Meeting Notes",
+              meeting_date: meetingDate,
+              transcript: transcriptInput,
+            });
+            setResult(demoResult);
+          } else {
+            throw fetchErr;
+          }
+        }
       } else {
+        if (demoMode) {
+          throw new Error(
+            "Audio transcription via faster-whisper requires a running local FastAPI backend. Switch to 'Paste Transcript' or pick one of the 5 sample meetings above."
+          );
+        }
         if (!audioFile) {
           throw new Error("Choose an audio file to transcribe.");
         }
@@ -92,17 +173,26 @@ export default function App() {
         form.append("meeting_date", meetingDate);
         form.append("title", title.trim() || audioFile.name);
         form.append("provider", provider);
-        res = await fetch(`${API_BASE}/process/audio`, {
-          method: "POST",
-          body: form,
-        });
+        try {
+          const res = await fetch(`${API_BASE}/process/audio`, {
+            method: "POST",
+            body: form,
+          });
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(payload.detail || `Request failed (${res.status}).`);
+          }
+          setResult(payload);
+        } catch (fetchErr) {
+          if (isNetworkError(fetchErr)) {
+            setDemoMode(true);
+            throw new Error(
+              "Backend API is unreachable. Switched to Browser Demo Mode — please use 'Paste Transcript' or a sample meeting."
+            );
+          }
+          throw fetchErr;
+        }
       }
-
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(payload.detail || `Request failed (${res.status}).`);
-      }
-      setResult(payload);
     } catch (err) {
       setError(err.message || "Processing failed.");
     } finally {
@@ -114,7 +204,9 @@ export default function App() {
     setResult((prev) => {
       if (!prev) return prev;
       const updated = prev.notes.action_items.map((item, idx) =>
-        idx === index ? { ...item, [field]: value === "" && field === "due_date" ? null : value } : item
+        idx === index
+          ? { ...item, [field]: value === "" && field === "due_date" ? null : value }
+          : item
       );
       return { ...prev, notes: { ...prev.notes, action_items: updated } };
     });
@@ -155,6 +247,21 @@ export default function App() {
       notes: { ...result.notes, action_items: sanitizedItems },
       segments: result.segments,
     };
+    const ext = format === "markdown" ? "md" : "csv";
+    const safeName =
+      (result.title || "meeting-notes")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "meeting-notes";
+    const filename = `${safeName}-${result.meeting_date}.${ext}`;
+
+    if (demoMode) {
+      const blob =
+        format === "markdown" ? exportMarkdownBlob(payload) : exportCsvBlob(payload);
+      downloadBlob(blob, filename);
+      return;
+    }
+
     try {
       const res = await fetch(`${API_BASE}/export/${format}`, {
         method: "POST",
@@ -165,11 +272,16 @@ export default function App() {
         throw new Error(`Export failed (${res.status}).`);
       }
       const blob = await res.blob();
-      const ext = format === "markdown" ? "md" : "csv";
-      const safeName = (result.title || "meeting-notes").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      downloadBlob(blob, `${safeName}-${result.meeting_date}.${ext}`);
+      downloadBlob(blob, filename);
     } catch (err) {
-      setError(err.message || "Export failed.");
+      if (isNetworkError(err)) {
+        setDemoMode(true);
+        const blob =
+          format === "markdown" ? exportMarkdownBlob(payload) : exportCsvBlob(payload);
+        downloadBlob(blob, filename);
+      } else {
+        setError(err.message || "Export failed.");
+      }
     }
   }
 
@@ -182,7 +294,15 @@ export default function App() {
             Turn meeting transcripts or local audio into summaries, decisions, and editable tasks.
           </p>
         </div>
-        <span className="privacy-pill">Local processing · Audio deleted after use</span>
+        <div className="badge-group">
+          {demoMode ? (
+            <span className="demo-pill" title="Running deterministic extraction and exports directly in your browser">
+              Demo Mode (Browser Extractor)
+            </span>
+          ) : (
+            <span className="privacy-pill">Local processing · Audio deleted after use</span>
+          )}
+        </div>
       </header>
 
       <section className="card">
@@ -192,7 +312,10 @@ export default function App() {
             role="tab"
             aria-selected={mode === "transcript"}
             className={`tab ${mode === "transcript" ? "active" : ""}`}
-            onClick={() => setMode("transcript")}
+            onClick={() => {
+              setMode("transcript");
+              setError("");
+            }}
           >
             Paste Transcript
           </button>
@@ -201,7 +324,10 @@ export default function App() {
             role="tab"
             aria-selected={mode === "audio"}
             className={`tab ${mode === "audio" ? "active" : ""}`}
-            onClick={() => setMode("audio")}
+            onClick={() => {
+              setMode("audio");
+              setError("");
+            }}
           >
             Upload Audio (Whisper)
           </button>
@@ -229,9 +355,15 @@ export default function App() {
             </label>
             <label className="field">
               Extraction mode
-              <select value={provider} onChange={(e) => setProvider(e.target.value)}>
+              <select
+                value={demoMode ? "deterministic" : provider}
+                onChange={(e) => setProvider(e.target.value)}
+                disabled={demoMode}
+              >
                 <option value="auto">Auto (env default)</option>
-                <option value="deterministic">Deterministic (offline)</option>
+                <option value="deterministic">
+                  {demoMode ? "Deterministic (Browser)" : "Deterministic (offline)"}
+                </option>
                 <option value="ollama">Ollama (local LLM)</option>
                 <option value="openai">OpenAI-compatible API</option>
               </select>
@@ -242,23 +374,26 @@ export default function App() {
             <>
               {samples.length > 0 && (
                 <div className="sample-bar">
-                  <span style={{ fontSize: "0.82rem", color: "#5a6675" }}>Scripted samples:</span>
+                  <span className="sample-label">Sample meetings:</span>
                   {samples.map((s) => (
                     <button
                       type="button"
                       key={s.id}
-                      className="sample-chip"
+                      className={`sample-chip ${activeSampleId === s.id ? "active" : ""}`}
                       onClick={() => applySample(s)}
                       title={s.description}
                     >
-                      {s.title} ({s.category})
+                      {s.title} <span className="sample-cat">({s.category})</span>
                     </button>
                   ))}
                 </div>
               )}
               <textarea
                 value={transcriptInput}
-                onChange={(e) => setTranscriptInput(e.target.value)}
+                onChange={(e) => {
+                  setTranscriptInput(e.target.value);
+                  setActiveSampleId("");
+                }}
                 placeholder="[00:00] Maya: We decided to ship on Friday.&#10;[00:12] Sam: I will publish the changelog by tomorrow."
               />
             </>
@@ -274,11 +409,17 @@ export default function App() {
                 <code>WHISPER_MODEL_DIR</code> or <code>WHISPER_ALLOW_DOWNLOAD=true</code>).
                 Uploaded audio is removed immediately after processing.
               </p>
+              {demoMode && (
+                <p className="audio-demo-note">
+                  Note: Audio transcription requires the local FastAPI backend. In Browser Demo Mode,
+                  use <strong>Paste Transcript</strong> or select one of the 5 sample meetings.
+                </p>
+              )}
             </div>
           )}
 
           <div className="actions-row">
-            <span style={{ fontSize: "0.82rem", color: "#5a6675" }}>
+            <span className="hint-text">
               Relative phrases like “by Friday” or “tomorrow” resolve against {meetingDate}.
             </span>
             <button type="submit" className="btn btn-primary" disabled={loading}>
@@ -298,7 +439,7 @@ export default function App() {
         <>
           {result.notes.warnings?.length > 0 && (
             <div className="banner banner-warn" role="status">
-              <strong>Notes & warnings</strong>
+              <strong>Notes &amp; warnings</strong>
               <ul>
                 {result.notes.warnings.map((w, idx) => (
                   <li key={idx}>{w}</li>
@@ -309,7 +450,7 @@ export default function App() {
 
           <section className="card">
             <div className="toolbar-between">
-              <h2 style={{ margin: 0 }}>{result.title} — Summary</h2>
+              <h2 className="section-title">{result.title} — Summary</h2>
               <div className="export-bar">
                 <button type="button" className="btn" onClick={() => handleExport("markdown")}>
                   Download Markdown
@@ -326,7 +467,7 @@ export default function App() {
               {result.real_time_factor != null && <span>RTF: {result.real_time_factor}x</span>}
               {result.temp_deleted && <span>Temp audio deleted</span>}
             </div>
-            <p style={{ margin: 0 }}>{result.notes.summary}</p>
+            <p className="summary-text">{result.notes.summary}</p>
           </section>
 
           <section className="card">
@@ -344,7 +485,7 @@ export default function App() {
 
           <section className="card">
             <div className="toolbar-between">
-              <h2 style={{ margin: 0 }}>
+              <h2 className="section-title">
                 Action Items ({result.notes.action_items.length})
               </h2>
               <button type="button" className="btn" onClick={addActionItem}>
@@ -394,7 +535,7 @@ export default function App() {
                             onChange={(e) => updateActionItem(idx, "due_date", e.target.value)}
                           />
                         </td>
-                        <td style={{ textAlign: "right" }}>
+                        <td className="cell-actions">
                           <button
                             type="button"
                             className="btn btn-danger"
@@ -419,9 +560,7 @@ export default function App() {
               onClick={() => setShowTranscript((open) => !open)}
             >
               <span>Timestamped Transcript ({result.segments.length} segments)</span>
-              <span style={{ fontSize: "0.85rem", color: "#5a6675" }}>
-                {showTranscript ? "Hide" : "Show"}
-              </span>
+              <span className="toggle-label">{showTranscript ? "Hide" : "Show"}</span>
             </button>
             {showTranscript && (
               <ul className="transcript-list">

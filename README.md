@@ -88,10 +88,11 @@ cd frontend && pnpm run build
 ## Deployment
 
 - **Live Frontend (Vercel):** https://meeting-notes-to-tasks-ui.vercel.app
+- **Browser Demo Mode:** When deployed without `VITE_API_URL` (or if the backend is unreachable), the frontend automatically runs in **Demo Mode (Browser Extractor)** via `frontend/src/demoBackend.js`, providing all 5 sample meetings, deterministic transcript-to-task extraction with relative date resolution, an editable task table, and client-side Markdown/CSV downloads.
 - **Frontend (`frontend/` on Vercel):**
   - Root directory: `frontend`
   - Build command: `pnpm run build` (output: `dist`)
-  - Environment variable: set `VITE_API_URL` to your deployed backend URL (e.g. `https://meeting-notes-to-tasks-api.onrender.com`). Without `VITE_API_URL`, it defaults to `/api` for local Vite dev proxy.
+  - Environment variable: set `VITE_API_URL` to your deployed backend URL (e.g. `https://meeting-notes-to-tasks-api.onrender.com`). Without `VITE_API_URL`, it defaults to `/api` for local Vite dev proxy and falls back to Browser Demo Mode on non-localhost hosts.
   - `frontend/vercel.json` provides SPA rewrite fallback to `/index.html`.
 - **Backend (`render.yaml` on Render / `railway.toml` on Railway):**
   - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
